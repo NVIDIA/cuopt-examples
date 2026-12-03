@@ -110,5 +110,11 @@ Evaluate the final solve.py and the unmodified reference baseline on large_2.mps
 
 The evaluations produce `metrics.csv` and `report.json` for comparison.
 
-The instance data are provided by [FrontierOR](https://huggingface.co/datasets/frontieror/FrontierOR)
-under CC BY 4.0.
+## Attribution
+
+The FrontierOR contributors provide the [instance data](https://huggingface.co/datasets/frontieror/FrontierOR)
+and [reference model](https://huggingface.co/datasets/frontieror/FrontierOR/blob/ef42a2eac13595453f986d9df0b62e86e75ab596/tasks/carvalho2022/gurobi_code.py)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We ported the model from Gurobi to cuOpt,
+reorganized model construction, and added MPS export and workspace preparation.
+
+Carvalho and Nascimento (2022), [“Hybrid matheuristics to solve the integrated lot sizing and scheduling problem on parallel machines with sequence-dependent and non-triangular setup.”](https://doi.org/10.1016/j.ejor.2021.03.050)

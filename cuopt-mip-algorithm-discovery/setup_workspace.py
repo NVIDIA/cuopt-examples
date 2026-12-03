@@ -1,5 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: Apache-2.0 AND CC-BY-4.0
+# Apache-2.0 applies only to NVIDIA's contributions. The incorporated FrontierOR
+# material remains licensed under CC BY 4.0.
 
 """Prepare the FrontierOR Carvalho 2022 lot-sizing models for cuOpt discovery."""
 
@@ -14,6 +16,13 @@ from cuopt.linear_programming.problem import INTEGER, Problem
 from huggingface_hub import hf_hub_download
 
 
+# Adapted from FrontierOR's carvalho2022/gurobi_code.py.
+# Attribution: FrontierOR contributors.
+# Original material licensed under CC BY 4.0:
+# https://creativecommons.org/licenses/by/4.0/
+# Source:
+# https://huggingface.co/datasets/frontieror/FrontierOR/blob/ef42a2eac13595453f986d9df0b62e86e75ab596/tasks/carvalho2022/gurobi_code.py
+# Changes: ported from Gurobi to cuOpt and reorganized model construction.
 def build_model(data: dict) -> Problem:
     """Build a cuOpt model based on FrontierOR's carvalho2022 formulation."""
     items = range(data["dimensions"]["n"])
