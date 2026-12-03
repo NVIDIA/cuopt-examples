@@ -11,10 +11,10 @@ and a coding agent to design and evaluate new algorithms for the Carvalho 2022 i
 - A coding agent, such as Claude Code or Codex, using that environment.
 - Node.js/npm for the skill installation command below.
 
-Install the packages in your Python environment (use `cuopt-cu13` instead of `cuopt-cu12` for CUDA 13):
+Install the packages in your Python environment:
 
 ```bash
-pip install cuopt-cu12 huggingface_hub numpy scipy pandas
+pip install cuopt-cu13 huggingface_hub numpy scipy pandas
 ```
 
 From the repository root, enter the tutorial directory:
@@ -37,7 +37,7 @@ From this directory, run:
 python setup_workspace.py \
     --time-limit 600 \
     --num-cpu-threads 16 \
-    --research-time-budget 3
+    --research-time-budget-hours 3
 ```
 
 Choose an allocation that fits your machine:
@@ -46,7 +46,7 @@ Choose an allocation that fits your machine:
 | --- | --- | --- |
 | `--time-limit` | Seconds per instance | `600` |
 | `--num-cpu-threads` | CPU threads per evaluation | `16` |
-| `--research-time-budget` | Total research time in hours | `3` |
+| `--research-time-budget-hours` | Total research time in hours | `3` |
 
 When running evaluations concurrently on multiple GPUs, make sure enough CPU threads are available for each evaluation.
 
@@ -68,7 +68,7 @@ Discovery uses `large_1.mps`. Reserve `large_2.mps` through `large_5.mps` for ev
 The generated `instructions.md` contains:
 
 ```text
-/cuopt-mip-algorithm-discovery design a new MIP algorithm using the instances in the `instances` directory. Research time budget: <research-time-budget> hours. Use a time limit of <time-limit> seconds per instance with --num-cpu-threads <num-cpu-threads>.
+/cuopt-mip-algorithm-discovery design a new MIP algorithm using the instances in the `instances` directory. Research time budget: <research-time-budget-hours> hours. Use a time limit of <time-limit> seconds per instance with --num-cpu-threads <num-cpu-threads>.
 
 [Problem description downloaded from FrontierOR]
 ```

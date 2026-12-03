@@ -113,7 +113,9 @@ def build_model(data: dict) -> Problem:
     return problem
 
 
-def setup_workspace(*, time_limit: int = 600, num_cpu_threads: int = 16, research_time_budget: float = 3) -> Path:
+def setup_workspace(
+    *, time_limit: int = 600, num_cpu_threads: int = 16, research_time_budget_hours: float = 3
+) -> Path:
     """Prepare the Carvalho source data, evaluation models, and discovery workspace."""
     task = Path(__file__).resolve().parent / "carvalho2022"
     if task.exists():
@@ -146,7 +148,7 @@ def setup_workspace(*, time_limit: int = 600, num_cpu_threads: int = 16, researc
         shutil.copyfile(instances / "large_1.mps", workspace / "instances" / "large_1.mps")
         (workspace / "instructions.md").write_text(
             "/cuopt-mip-algorithm-discovery design a new MIP algorithm using the instances in the `instances` directory. "
-            f"Research time budget: {research_time_budget:g} hours. Use a time limit of {time_limit} "
+            f"Research time budget: {research_time_budget_hours:g} hours. Use a time limit of {time_limit} "
             f"seconds per instance with --num-cpu-threads {num_cpu_threads}.\n\n{description}\n",
             encoding="utf-8",
         )
@@ -158,7 +160,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--time-limit", type=int, default=600, help="Seconds per evaluation")
     parser.add_argument("--num-cpu-threads", type=int, default=16, help="CPU threads per evaluation")
-    parser.add_argument("--research-time-budget", type=float, default=3, help="Discovery budget in hours")
+    parser.add_argument("--research-time-budget-hours", type=float, default=3, help="Discovery budget in hours")
     try:
         print(f"Workspace ready: {setup_workspace(**vars(parser.parse_args()))}")
     except FileExistsError as error:
