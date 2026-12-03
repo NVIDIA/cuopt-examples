@@ -1,144 +1,156 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Prepare five FrontierOR MIP instances and an algorithm-discovery prompt."""
+"""Prepare the FrontierOR Carvalho 2022 lot-sizing models for cuOpt discovery."""
 
 import argparse
-import math
-import runpy
+import json
 import shutil
-import sys
+from itertools import product
 from pathlib import Path
-from unittest.mock import patch
+from tempfile import TemporaryDirectory
 
-import gurobipy as gp
-from huggingface_hub import snapshot_download
-
-INSTRUCTIONS = (
-    "/cuopt-mip-algorithm-discovery design a new MIP algorithm using the instances in the `instances` directory. "
-    "Research time budget: {research_time_budget:g} hours. Use a time limit of {time_limit} seconds per instance "
-    "with --num-cpu-threads {num_cpu_threads}.\n\n{description}"
-)
-
-# Single-solve MIP tasks from FrontierOR
-SUPPORTED_TASKS = """
-alfieri2020 araujo2015 araujo2020 armbruster2012 arslan2021 bard2002 barnhart2000 bayani2024 belhoul2014 belvaux2000
-bentert2022 bettinelli2017 bierwirth2017 bodur2017 borndorfer2007 bragin2022 brandao2016 caprara1999 carosi2019
-carvalho1999 carvalho2022 chebil2015 chebil2019 chen1999 contreras2011 cordeau2006 cote2018 cunha2021 damcikurt2016
-degraeve2007 delage2022 delorme2020 desaulniers2010 desaulniers2014 desaulniers2016 dienstknecht2024 elci2022
-engineer2012 forrest2006 fragkos2016 freeman2018 freling2003 frey2017 furini2016 furini2019 gamache1999 garcia2011
-gruson2021 guo2021 hadjar2006 hewitt2024 hoffman1993 hosseinian2020 ji2019 juvin2023 kang2021 klose2005 knueven2020
-kowalczyk2018 kowalczyk2024 kress2019 kreter2018 legrain2020 legrain2024 letelier2022 li2020 liao2020 luo2017
-mansini2020 martello1999 martin-iradi2024 mehrotra1996 mingozzi1999 morrison2016 muter2010 nagy2015 oliveira2020
-ozturk2020 pecin2017 pedersen2024 pinnoi1997 potthoff2010 rahimian2017 rahmaniani2017 rahmaniani2018 rahmaniani2020
-rahmaniani2022 reihaneh2019 reinhardt2016 ribeiro1994 riley2025 roberti2015 roberti2018 roberti2021 ropke2009
-roshanaei2017 rostami2021 rothenbacher2018 ruiz2007 sadykov2013 salemi2022 samarghandi2017 sansegundo2016
-sansegundo2023 savelsbergh1997 segundo2019 segundo2019b seker2021 song2021 spliet2015 taninmis2022 tran2018
-walteros2020 wang2018 wang2019 wangk2020 wangy2020 watermeyer2020 watermeyer2022 watermeyer2023 wei2020 wei2020b
-wu2018 wu2022 xie2019 zetina2019 zhang2025
-""".split()
+from cuopt.linear_programming.problem import INTEGER, Problem
+from huggingface_hub import hf_hub_download
 
 
-class MPSWritten(Exception):
-    """Stop the reference script before it solves or reads a solution."""
+def build_model(data: dict) -> Problem:
+    """Build a cuOpt model based on FrontierOR's carvalho2022 formulation."""
+    items = range(data["dimensions"]["n"])
+    machines = range(data["dimensions"]["m"])
+    periods = range(data["dimensions"]["p"])
+    end = len(periods)
+    problem = Problem("ILSSP_NT")
+    add = problem.addConstraint
+    var = problem.addVariable
+    slots = list(product(items, machines, periods))
+    arcs = list(product(items, items, machines, periods))
+    q = data["max_setups_per_item"]
+
+    # Production in period t can meet demand in any period u >= t.
+    x = {
+        (i, k, t, u): var(name=f"x_{i}_{k}_{t}_{u}", obj=(u - t) * data["inventory_costs"][i])
+        for i, k, t in slots
+        for u in range(t, end)
+    }
+    before = {(i, k, t): var(name=f"xb_{i}_{k}_{t}") for i, k, t in slots}
+    after = {(i, k, t): var(name=f"xa_{i}_{k}_{t}") for i, k, t in slots}
+
+    # State includes the final boundary so the last period can carry a setup out.
+    state = {
+        (i, k, t): var(name=f"z_{i}_{k}_{t}", vtype=INTEGER, ub=1)
+        for i, k, t in product(items, machines, range(end + 1))
+    }
+    changes = {
+        (i, j, k, t): var(name=f"y_{i}_{j}_{k}_{t}", vtype=INTEGER, ub=q[j][k][t], obj=data["setup_costs"][i][j][k])
+        for i, j, k, t in arcs
+    }
+    reset = {(k, t): var(name=f"R_{k}_{t}", vtype=INTEGER, ub=1) for k, t in product(machines, periods)}
+    ready = {(i, k, t): var(name=f"G_{i}_{k}_{t}", vtype=INTEGER, ub=1) for i, k, t in slots}
+    origin = {(i, k, t): var(name=f"F0_{i}_{k}_{t}") for i, k, t in slots}
+    flow = {(i, j, k, t): var(name=f"F_{i}_{j}_{k}_{t}") for i, j, k, t in arcs}
+
+    for i, u in product(items, periods):
+        add(sum(x[i, k, t, u] for k in machines for t in range(u + 1)) == data["demands"][i][u], name=f"demand_{i}_{u}")
+
+    for k, t in product(machines, range(end + 1)):
+        add(sum(state[i, k, t] for i in items) == 1, name=f"one_state_{k}_{t}")
+
+    for k, t in product(machines, periods):
+        production = sum(x[i, k, t, u] for i in items for u in range(t, end))
+        setup_time = sum(data["setup_times"][i][j][k] * changes[i, j, k, t] for i, j in product(items, repeat=2))
+        add(
+            data["processing_time"] * production + setup_time <= data["machine_capacities"][k][t],
+            name=f"capacity_{k}_{t}",
+        )
+        total_changes = sum(changes[i, j, k, t] for i, j in product(items, repeat=2))
+        add(total_changes >= reset[k, t], name=f"R_lb_{k}_{t}")
+        limit = len(items) * sum(q[i][k][t] for i in items)
+        if limit:
+            add(total_changes <= limit * reset[k, t], name=f"R_ub_{k}_{t}")
+        add(sum(origin[i, k, t] for i in items) == sum(ready[i, k, t] for i in items), name=f"flow_origin_{k}_{t}")
+
+    for i, k, t in slots:
+        key = (i, k, t)
+        tag = f"{i}_{k}_{t}"
+        maximum = data["max_production"][i][t]
+        minimum = data["minimum_lot_sizes"][i]
+        arrivals = sum(changes[j, i, k, t] for j in items)
+        visits = state[key] + arrivals
+        departures = sum(changes[i, j, k, t] for j in items)
+        add(visits == departures + state[i, k, t + 1], name=f"flow_cons_{tag}")
+        add(visits >= ready[key], name=f"G_link_{tag}")
+        add(visits <= q[i][k][t] * ready[key], name=f"max_setup_{tag}")
+        for u in range(t, end):
+            add(x[i, k, t, u] <= maximum * ready[key], name=f"prod_setup_{tag}_{u}")
+        add(sum(x[i, k, t, u] for u in range(t, end)) == after[key] + before[key], name=f"split_{tag}")
+        add(before[key] <= maximum * state[key], name=f"before_setup_{tag}")
+        add(after[key] >= minimum * (arrivals - state[i, k, t + 1]), name=f"min_lot_{tag}")
+        for u in range(t + 1, end):
+            carried = sum(before[i, k, v] for v in range(t + 1, u + 1))
+            slack = 1 - reset[k, u] + sum(reset[k, v] for v in range(t + 1, u))
+            add(after[key] + carried >= minimum * arrivals - maximum * slack, name=f"min_lot_co_{tag}_{u}")
+
+        # Send one unit from the initial setup state to each visited item.
+        add(
+            origin[key] + sum(flow[j, i, k, t] for j in items) == ready[key] + sum(flow[i, j, k, t] for j in items),
+            name=f"flow_bal_{tag}",
+        )
+        add(origin[key] <= len(items) * state[key], name=f"flow_cap_origin_{tag}")
+        for j in items:
+            add(flow[i, j, k, t] <= len(items) * changes[i, j, k, t], name=f"flow_cap_{i}_{j}_{k}_{t}")
+        if "machine_eligibility" in data and not data["machine_eligibility"][i][k]:
+            add(ready[key] == 0, name=f"elig_{tag}")
+    return problem
 
 
-def export_mps(code: Path, instance: Path, output: Path) -> None:
-    """Export the reference Gurobi model at its first optimize call, without solving."""
+def setup_workspace(*, time_limit: int = 600, num_cpu_threads: int = 16, research_time_budget: float = 3) -> Path:
+    """Prepare the Carvalho source data, evaluation models, and discovery workspace."""
+    task = Path(__file__).resolve().parent / "carvalho2022"
+    if task.exists():
+        raise FileExistsError(f"Task directory already exists: {task}")
+    with TemporaryDirectory(dir=task.parent) as directory:
+        staged = Path(directory) / task.name
+        source = staged / "source"
+        instances = staged / "instances"
+        workspace = staged / "workspace"
+        (source / "instance").mkdir(parents=True)
+        instances.mkdir()
+        (workspace / "instances").mkdir(parents=True)
 
-    gp.setParam("OutputFlag", 0)
+        def download(relative_path: str) -> Path:
+            cached = hf_hub_download(
+                repo_id="frontieror/FrontierOR",
+                repo_type="dataset",
+                filename=f"tasks/carvalho2022/{relative_path}",
+                revision="ef42a2eac13595453f986d9df0b62e86e75ab596",
+            )
+            return Path(shutil.copyfile(cached, source / relative_path))
 
-    def write(model, *args, **kwargs):
-        model.write(str(output))
-        raise MPSWritten
-
-    argv = [
-        str(code),
-        "--instance_path",
-        str(instance),
-        "--solution_path",
-        str(output.with_suffix(".json")),
-        "--time_limit",
-        "5",
-    ]
-    with (
-        patch.object(gp.Model, "optimize", write),
-        patch.object(sys, "argv", argv),
-        patch.object(sys, "path", [str(code.parent), *sys.path]),
-    ):
-        try:
-            runpy.run_path(str(code), run_name="__main__")
-        except MPSWritten:
-            return
-    raise RuntimeError(f"{code} finished without exporting a model")
-
-
-def setup_workspace(
-    task: str,
-    *,
-    time_limit: int = 600,
-    num_cpu_threads: int = 16,
-    research_time_budget: float = 3,
-) -> Path:
-    """Download a supported task and create a workspace under this example’s experiments directory."""
-    if task not in SUPPORTED_TASKS:
-        raise ValueError(f"Unsupported FrontierOR task: {task}")
-    root = Path(__file__).resolve().parent / "experiments" / task
-    root.mkdir(parents=True)
-    prefix = f"tasks/{task}"
-    cache = snapshot_download(
-        "frontieror/FrontierOR",
-        repo_type="dataset",
-        allow_patterns=[
-            f"{prefix}/*.py",
-            f"{prefix}/problem_description.txt",
-            f"{prefix}/instance/large_instance_[1-5].json",
-        ],
-    )
-    source = root / "source"
-    task_cache = Path(cache) / prefix
-    (source / "instance").mkdir(parents=True)
-    for script in task_cache.glob("*.py"):
-        shutil.copy2(script, source)
-    shutil.copy2(task_cache / "problem_description.txt", source)
-    instances = root / "instances"
-    instances.mkdir()
-    for i in range(1, 6):
-        filename = f"large_instance_{i}.json"
-        shutil.copy2(task_cache / "instance" / filename, source / "instance")
-        print(f"Exporting {task}/large_{i}.mps", flush=True)
-        export_mps(source / "gurobi_code.py", source / "instance" / filename, instances / f"large_{i}.mps")
-    workspace = root / "workspace"
-    workspace.mkdir()
-    (workspace / "instances").mkdir()
-    shutil.copy2(instances / "large_1.mps", workspace / "instances" / "large_1.mps")
-    description = (source / "problem_description.txt").read_text(encoding="utf-8").strip()
-    (workspace / "instructions.md").write_text(
-        INSTRUCTIONS.format(
-            research_time_budget=research_time_budget,
-            time_limit=time_limit,
-            num_cpu_threads=num_cpu_threads,
-            description=description,
-        ),
-        encoding="utf-8",
-    )
-    return workspace
-
-
-def main() -> None:
-    """Parse the task ID and print the prepared workspace path."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", choices=SUPPORTED_TASKS, metavar="TASK", help="FrontierOR task ID, e.g. carvalho2022")
-    parser.add_argument("--time-limit", type=int, default=600, help="Seconds per instance (default: 600)")
-    parser.add_argument("--num-cpu-threads", type=int, default=16, help="Threads per evaluation (default: 16)")
-    parser.add_argument("--research-time-budget", type=float, default=3, help="Research budget in hours (default: 3)")
-    args = parser.parse_args()
-    try:
-        workspace = setup_workspace(**vars(args))
-    except (ValueError, FileExistsError) as error:
-        parser.error(str(error))
-    print(f"\nWorkspace ready: {workspace}")
+        description = download("problem_description.txt").read_text(encoding="utf-8").strip()
+        for number in range(1, 6):
+            path = download(f"instance/large_instance_{number}.json")
+            with path.open(encoding="utf-8") as stream:
+                model = build_model(json.load(stream))
+            print(f"Writing large_{number}.mps", flush=True)
+            model.write(str(instances / f"large_{number}.mps"))
+        shutil.copyfile(instances / "large_1.mps", workspace / "instances" / "large_1.mps")
+        (workspace / "instructions.md").write_text(
+            "/cuopt-mip-algorithm-discovery design a new MIP algorithm using the instances in the `instances` directory. "
+            f"Research time budget: {research_time_budget:g} hours. Use a time limit of {time_limit} "
+            f"seconds per instance with --num-cpu-threads {num_cpu_threads}.\n\n{description}\n",
+            encoding="utf-8",
+        )
+        staged.rename(task)
+    return task / "workspace"
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--time-limit", type=int, default=600, help="Seconds per evaluation")
+    parser.add_argument("--num-cpu-threads", type=int, default=16, help="CPU threads per evaluation")
+    parser.add_argument("--research-time-budget", type=float, default=3, help="Discovery budget in hours")
+    try:
+        print(f"Workspace ready: {setup_workspace(**vars(parser.parse_args()))}")
+    except FileExistsError as error:
+        parser.error(str(error))
