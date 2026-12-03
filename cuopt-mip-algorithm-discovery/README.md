@@ -17,7 +17,9 @@ Install the packages in your Python environment (use `cuopt-cu13` instead of `cu
 pip install cuopt-cu12 huggingface_hub gurobipy numpy scipy pandas
 ```
 
-The setup script uses Gurobi to export the FrontierOR reference models. cuOpt solves the exported models.
+The setup script uses `gurobipy` to export FrontierOR reference models to MPS and requires a
+[Gurobi license appropriate for your use](https://www.gurobi.com/product/pricing-and-licensing).
+cuOpt solves the exported models.
 
 From the repository root, enter the tutorial directory:
 
