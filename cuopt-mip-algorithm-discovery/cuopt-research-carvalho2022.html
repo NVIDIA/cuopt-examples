@@ -2242,10 +2242,12 @@ if(typeof Chart==='undefined'||!Chart.registry.plugins.get('zoom')||typeof marke
 }
 Chart.defaults.font.family='system-ui, sans-serif';Chart.defaults.color='#394332';
 $('download').disabled=true;
-const restored=restore();if(restored){render().catch(error=>$('status').textContent=error.message);$('status').textContent='Showing saved results · checking for updates…';}
-if(location.protocol==='file:'){$('status').textContent=restored?'Saved snapshot · live updates unavailable':FILE_HINT;}else{
- refresh();
- setInterval(()=>refresh(),5*60*1000);
+const restored=restore();
+if(restored){
+ $('status').textContent='Saved experiment snapshot';
+ render().catch(error=>$('status').textContent=error.message);
+}else{
+ $('status').textContent='Experiment snapshot unavailable';
 }
 
 
