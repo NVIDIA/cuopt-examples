@@ -144,7 +144,7 @@ def setup_workspace(
             with path.open(encoding="utf-8") as stream:
                 model = build_model(json.load(stream))
             print(f"Writing large_{number}.mps", flush=True)
-            model.write(str(instances / f"large_{number}.mps"))
+            model.writeMPS(str(instances / f"large_{number}.mps"))
         shutil.copyfile(instances / "large_1.mps", workspace / "instances" / "large_1.mps")
         (workspace / "instructions.md").write_text(
             "/cuopt-mip-algorithm-discovery design a new MIP algorithm using the instances in the `instances` directory. "
