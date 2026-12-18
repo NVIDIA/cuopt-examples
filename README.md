@@ -76,6 +76,9 @@ The repository is organized by use cases, with each directory containing example
 
 ## Featured Examples
 
+### Grid Science on GPUs
+The [Grid Science tutorial](grid-science-tutorial/README.md) walks through GPU basics, batched power flow, and DC and AC optimal power flow with cuOpt and cuDSS. Follow its Docker or uv setup to run the five notebooks.
+
 ### Intra-Factory Transport Optimization
 The `intra-factory_transport` directory contains an example of using the cuOpt SDK API to solve a Capacitated Pickup and Delivery Problem with Time Windows (CPDPTW) for optimizing routes of Autonomous Mobile Robots (AMRs) within a factory environment.
 

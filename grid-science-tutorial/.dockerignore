@@ -1,0 +1,10 @@
+.venv/
+.git/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+scratch/
+*_preview.html
+
+# Generated DC-OPF caches
+data/opf_limits_*.npz
