@@ -1,0 +1,31 @@
+[project]
+name = "grid-science-tutorial"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "cuda-tile[tileiras]>=1.8.0",
+    "cuopt-cu13==26.10.1",
+    "cupy-cuda13x>=14.2.0",
+    "highspy>=1.14.0",
+    "ipykernel>=7.4.0",
+    "juliapkg>=0.1.28",
+    "jupyterlab>=4.6.6",
+    "linopy>=0.10.1",
+    "matplotlib>=3.11.2",
+    "nbclient>=0.11.0",
+    "nbconvert>=7.17.2",
+    "networkx>=3.7",
+    "numba-cuda>=0.28.2",
+    "numpy>=2.4.6",
+    "nvmath-python[cu13]==0.9.0",
+    "pandas>=2.3.3",
+    "pandapower==4.0.0",
+    "polars>=2.1.0",
+    "pyklu>=0.2.0",
+    "pypsa>=1.2.4",
+    "scipy>=1.18.1",
+    "xarray>=2026.4.0",
+]
+
+[tool.uv.sources]
+pandapower = { git = "https://github.com/e2nIEE/pandapower.git", rev = "57458aafd68c18dc60e3e78fc2f866991067ee43" }
