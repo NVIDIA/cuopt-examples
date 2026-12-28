@@ -28,14 +28,14 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl git \
  && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.11.24 /uv /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/
 
 WORKDIR /workspace
 
 # 1. Python packages, exactly as locked in uv.lock (nvmath-python 0.9 and cuOpt 26.10 share cuDSS 0.7).
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project --python 3.12
+    uv sync --frozen --no-install-project --python 3.13.18
 
 # 2. Julia packages, exactly as pinned in julia/Manifest.toml (ExaModels, MadNLP, CUDA.jl, CUDSS.jl 1.0.0).
 #    This also writes julia/LocalPreferences.toml, which the runtime stage copies.
@@ -55,9 +55,13 @@ ENV DEBIAN_FRONTEND=noninteractive \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
 
 # libgomp1: cuDSS's threading layer dlopens libgomp.so.1 (NVIDIA/cuopt#1670).
+# The upgrade picks up OS security fixes (the Python packages load the system libssl).
+# apt itself is not needed at runtime, so it is removed once the packages are installed.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends ca-certificates libgomp1 \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && dpkg --purge apt libapt-pkg6.0t64
 
 WORKDIR /workspace
 
