@@ -75,6 +75,7 @@ COPY utils/ utils/
 COPY data/ data/
 COPY notebooks/ notebooks/
 COPY README.md ./
+COPY THIRD-PARTY.txt ./
 
 ENV PATH=/opt/venv/bin:$PATH \
     JUPYTER_PORT=8888

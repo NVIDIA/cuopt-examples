@@ -22,7 +22,6 @@ dependencies = [
     "pandapower==4.0.0",
     "polars>=2.1.0",
     "pyklu>=0.2.0",
-    "pypsa>=1.2.4",
     "scipy>=1.18.1",
     "xarray>=2026.4.0",
 ]
