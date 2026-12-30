@@ -1,0 +1,12 @@
+# Environments and caches
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Scratch work and local previews (not part of the tutorial)
+scratch/
+*_preview.html
+
+# Generated DC-OPF caches
+data/opf_limits_*.npz
